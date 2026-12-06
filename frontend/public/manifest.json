@@ -1,0 +1,9 @@
+{
+  "name": "房市破盤雷達 House Radar",
+  "short_name": "破盤雷達",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#f97316",
+  "description": "中古屋、新成屋、法拍屋市場搜尋與嚴格投資客實價登錄低價推播系統"
+}
