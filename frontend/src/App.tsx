@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Loader2, Sparkles, TrendingDown } from 'lucide-react';
-import { api } from './api';
+import { api, IS_STATIC_MODE } from './api';
+import { staticEngine } from './staticEngine';
 import { BargainFilterBar } from './components/BargainFilterBar';
 import { DataPipelineModal } from './components/DataPipelineModal';
 import { FavoritesView } from './components/FavoritesView';
@@ -99,8 +100,34 @@ export function App() {
     fetchMeta();
   }, [fetchMeta]);
 
-  // Real-time SSE Push Notification Listener
+  // Real-time SSE (or Static Mode in-browser) Push Notification Listener
   useEffect(() => {
+    const handleIncoming = (notif: PushNotification) => {
+      setNotifications((prev) => [notif, ...prev.filter((x) => x.id !== notif.id)]);
+      setToasts((prev) => [notif, ...prev].slice(0, 3));
+      setStats((prev) =>
+        prev
+          ? { ...prev, unread_notifications_count: prev.unread_notifications_count + 1 }
+          : prev
+      );
+      if (!globalMutedRef.current && notif.sound_enabled !== false) {
+        playAlertChime();
+      }
+      if (notif.browser_notify !== false) {
+        sendBrowserNotification(notif.title, notif.message, () => {
+          setSelectedListingId(notif.listing_id);
+        });
+      }
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((x) => x.id !== notif.id));
+      }, 8000);
+    };
+
+    if (IS_STATIC_MODE) {
+      setSseConnected(true);
+      return staticEngine.subscribeNotifications(handleIncoming);
+    }
+
     const es = new EventSource('/api/events/stream');
     es.onopen = () => setSseConnected(true);
     es.onerror = () => setSseConnected(false);
@@ -110,26 +137,7 @@ export function App() {
         if (parsed.event === 'connected') {
           setSseConnected(true);
         } else if (parsed.event === 'notification') {
-          const notif: PushNotification = parsed.data;
-          setNotifications((prev) => [notif, ...prev.filter((x) => x.id !== notif.id)]);
-          setToasts((prev) => [notif, ...prev].slice(0, 3));
-          setStats((prev) =>
-            prev
-              ? { ...prev, unread_notifications_count: prev.unread_notifications_count + 1 }
-              : prev
-          );
-          if (!globalMutedRef.current && notif.sound_enabled !== false) {
-            playAlertChime();
-          }
-          if (notif.browser_notify !== false) {
-            sendBrowserNotification(notif.title, notif.message, () => {
-              setSelectedListingId(notif.listing_id);
-            });
-          }
-          // Auto dismiss toast after 8s
-          setTimeout(() => {
-            setToasts((prev) => prev.filter((x) => x.id !== notif.id));
-          }, 8000);
+          handleIncoming(parsed.data as PushNotification);
         }
       } catch {
         // ignore heartbeat or non-JSON
