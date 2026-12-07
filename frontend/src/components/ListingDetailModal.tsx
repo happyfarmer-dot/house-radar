@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  ExternalLink,
   Gavel,
   Heart,
   History,
@@ -86,6 +87,17 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {listing?.source_url && (
+              <a
+                href={listing.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 hover:bg-orange-600 text-white shadow-xs transition-colors"
+              >
+                <span>前往{listing.source_name}看屋</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
             {listing && (
               <button
                 onClick={(e) => {

@@ -4,6 +4,7 @@ import {
   ArrowDown,
   CalendarClock,
   CheckCircle2,
+  ExternalLink,
   Gavel,
   Heart,
   MapPin,
@@ -111,11 +112,24 @@ export const ListingCard: React.FC<ListingCardProps> = ({
       {/* Right Content */}
       <div className="flex-1 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
         <div>
-          {/* Title */}
+          {/* Title & Original Platform Link */}
           <div className="flex items-start justify-between gap-2">
             <h3 className="font-bold text-slate-900 text-sm sm:text-base leading-snug line-clamp-2 group-hover:text-orange-600 transition-colors">
               {listing.title}
             </h3>
+            {listing.source_url && (
+              <a
+                href={listing.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-500 hover:text-white text-slate-700 text-xs font-semibold transition-colors"
+                title={`前往 ${listing.source_name} 查看原物件網頁`}
+              >
+                <span>原網頁</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
           </div>
 
           {/* Core Specs Row */}
