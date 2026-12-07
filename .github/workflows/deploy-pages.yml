@@ -3,6 +3,9 @@ name: Deploy House Radar to GitHub Pages
 on:
   push:
     branches: ["main"]
+  schedule:
+    # Daily auto-sync of official Taiwan MOI Real Price Registration Open Data (10:00 AM Taipei time)
+    - cron: "0 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,7 +32,7 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
-      - name: Build static web app
+      - name: Build static web app with real MOI data
         working-directory: frontend
         env:
           GITHUB_PAGES: "true"

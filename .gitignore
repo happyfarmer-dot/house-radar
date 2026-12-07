@@ -16,3 +16,6 @@ dist/
 .env.local
 .DS_Store
 *.log
+
+# Downloaded MOI cache
+backend/data_cache/

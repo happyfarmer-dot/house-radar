@@ -21,7 +21,7 @@ interface StaticState {
   favorites: Record<number, { note: string; saved_price_wan: number; created_at: string }>;
 }
 
-const STORAGE_KEY = 'house_radar_static_state_v1';
+const STORAGE_KEY = 'house_radar_real_moi_v2';
 
 type NotifListener = (n: PushNotification) => void;
 const listeners = new Set<NotifListener>();
