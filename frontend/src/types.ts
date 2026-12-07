@@ -230,3 +230,12 @@ export interface SystemStats {
   active_rules_count: number;
   unread_notifications_count: number;
 }
+
+export interface AiAnalysisReport {
+  powered_by: string;
+  verdict: string;
+  suggested_bid_range_wan: [number, number];
+  summary: string;
+  risk_checklist: string[];
+  negotiation_script: string;
+}

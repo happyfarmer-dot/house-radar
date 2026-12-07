@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main"]
   schedule:
-    # Daily auto-sync of official Taiwan MOI Real Price Registration Open Data (10:00 AM Taipei time)
+    # Daily auto-sync at 10:00 AM Taipei time (02:00 UTC)
     - cron: "0 2 * * *"
   workflow_dispatch:
 
@@ -23,21 +23,37 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Setup Python for Daily Real Data Sync
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync Latest Official MOI LVR & Multi-Platform Listings
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          pip install -r backend/requirements.txt
+          python backend/scripts/sync_for_pages.py
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
+
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
-      - name: Build static web app with real MOI data
+
+      - name: Build static web app with real data
         working-directory: frontend
         env:
           GITHUB_PAGES: "true"
           VITE_STATIC_MODE: "true"
         run: npm run build
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

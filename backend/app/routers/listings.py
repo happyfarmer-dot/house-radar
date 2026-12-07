@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any, Dict, List
 from fastapi import APIRouter, HTTPException
 
+from ..ai_advisor import analyze_listing_with_gemini
 from ..database import db_session
 from ..models import FavoriteToggleRequest, ListingFilterParams
 from ..monitor import build_listing_where_clause
@@ -135,6 +136,16 @@ def get_listing_detail(listing_id: int):
             "excluded_special_trades": excluded_special,
             "price_history": [dict(h) for h in hist_rows],
         }
+
+
+@router.post("/listings/{listing_id}/ai-analyze")
+def ai_analyze_listing(listing_id: int):
+    with db_session() as conn:
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="找不到該物件")
+        item = serialize_listing(row, set())
+        return analyze_listing_with_gemini(item)
 
 
 @router.get("/favorites")

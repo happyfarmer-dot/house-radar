@@ -13,11 +13,12 @@ import {
   Info,
   MapPin,
   ShieldAlert,
+  Sparkles,
   TrendingDown,
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import type { Listing, ListingDetailResponse } from '../types';
+import type { AiAnalysisReport, Listing, ListingDetailResponse } from '../types';
 
 interface ListingDetailModalProps {
   listingId: number | null;
@@ -39,8 +40,11 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
 }) => {
   const [data, setData] = useState<ListingDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [aiReport, setAiReport] = useState<AiAnalysisReport | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
 
   useEffect(() => {
+    setAiReport(null);
     if (!listingId) {
       setData(null);
       return;
@@ -52,6 +56,19 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
   }, [listingId]);
+
+  const handleRunAi = async () => {
+    if (!listingId) return;
+    setAiLoading(true);
+    try {
+      const report = await api.analyzeListing(listingId);
+      setAiReport(report);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   if (!listingId) return null;
 
@@ -219,11 +236,70 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
                     <div><span className="text-slate-400">來源：</span><strong>{listing.source_role} ({listing.source_name})</strong></div>
                   </div>
 
-                  <div className="text-xs text-slate-600 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{listing.address}（{listing.community_name || '獨立建物'}）</span>
+                  <div className="text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{listing.address}（{listing.community_name || '獨立建物'}）</span>
+                    </div>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(listing.address || `${listing.city}${listing.district}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold border border-sky-200 transition-colors"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      Google 街景／生活圈
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
                   </div>
                 </div>
+              </div>
+
+              {/* Gemini AI Risk & Negotiation Advisor Panel */}
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-violet-50 via-indigo-50/70 to-sky-50 border border-indigo-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4.5 h-4.5 text-indigo-600" />
+                    <h3 className="font-bold text-indigo-950 text-sm sm:text-base">AI 看屋風險與議價助手</h3>
+                  </div>
+                  <button
+                    onClick={handleRunAi}
+                    disabled={aiLoading}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {aiLoading ? 'AI 分析中...' : aiReport ? '重新產生分析' : '一鍵生成出價與風險報告'}
+                  </button>
+                </div>
+
+                {aiReport ? (
+                  <div className="space-y-2.5 text-xs bg-white/90 rounded-xl p-3.5 border border-indigo-100">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-extrabold text-indigo-900 text-sm">結論：{aiReport.verdict}</span>
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">
+                        建議出價區間：{aiReport.suggested_bid_range_wan[0].toLocaleString()} ～ {aiReport.suggested_bid_range_wan[1].toLocaleString()} 萬
+                      </span>
+                    </div>
+                    <p className="text-slate-700 leading-relaxed">{aiReport.summary}</p>
+                    <div>
+                      <div className="font-bold text-slate-800 mb-1">看屋必查風險清單：</div>
+                      <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                        {aiReport.risk_checklist.map((r, i) => (
+                          <li key={i}>{r}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950">
+                      <span className="font-bold block mb-0.5">實戰議價話術：</span>
+                      <span>{aiReport.negotiation_script}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 text-right">分析引擎：{aiReport.powered_by}</div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-indigo-800/80">
+                    點擊右上角按鈕，系統將結合實價登錄價差、屋齡與風險標記，自動產出建議出價區間、看屋檢查清單與實戰議價話術。
+                  </p>
+                )}
               </div>
 
               {/* Foreclosure Official Info Box */}

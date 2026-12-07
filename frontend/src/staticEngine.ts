@@ -1,5 +1,6 @@
 import seedData from './data/staticSeed.json';
 import type {
+  AiAnalysisReport,
   Listing,
   ListingDetailResponse,
   ListingFilterParams,
@@ -242,6 +243,44 @@ export const staticEngine = {
       comps,
       excluded_special_trades: excluded,
       price_history: history,
+    };
+  },
+
+  async analyzeListing(id: number): Promise<AiAnalysisReport> {
+    const found = state.listings.find((l) => l.id === id);
+    if (!found) throw new Error('找不到該物件');
+    const lowBid = Math.max(100, Math.round(found.total_price_wan * (found.below_market_pct < 10 ? 0.88 : 0.92)));
+    const highBid = Math.max(lowBid + 20, Math.round(found.total_price_wan * (found.below_market_pct < 10 ? 0.94 : 0.97)));
+    const verdict =
+      found.investment_score >= 85 && found.risk_flags.length === 0
+        ? '強烈建議優先預約看屋'
+        : found.investment_score >= 70 && found.risk_flags.length === 0
+        ? '具議價空間，值得列入追蹤'
+        : found.risk_flags.length > 0
+        ? '價格誘人但含特殊風險，需審慎評估'
+        : '接近市場行情，建議以實登價向下議價';
+
+    const checklist = [
+      `核對謄本與車位權狀：確認實際純屋坪數（拆算約 ${found.house_area_ping} 坪）與公設比。`,
+      '現場檢查天花板、窗框、衛浴滲漏水痕跡，並點上方「Google 街景」確認巷弄與周遭嫌惡設施。',
+    ];
+    if (found.age_years >= 25) {
+      checklist.push(`屋齡 ${found.age_years} 年：務必預留水電管線重拉（約 60～120 萬）與結構耐震評估。`);
+    }
+    if (found.market_type === 'foreclosure') {
+      checklist.push('法拍屋必查：調閱法院完整查封筆錄、確認點交條件與積欠管理費／水電費。');
+    }
+    if (found.risk_flags.length > 0) {
+      checklist.push(`特別風險標記（${found.risk_flags.join('、')}）：請先確認銀行貸款成數是否受限。`);
+    }
+
+    return {
+      powered_by: '投資客 AI 估值引擎（離線即時版）',
+      verdict,
+      suggested_bid_range_wan: [lowBid, highBid],
+      summary: `本戶純屋單價 ${found.house_unit_price_wan} 萬/坪，較修正實登行情低 ${found.below_market_wan} 萬/坪（-${found.below_market_pct}%），預估潛在價差約 ${Math.round(found.potential_spread_wan)} 萬。`,
+      risk_checklist: checklist,
+      negotiation_script: `「我有查過${found.city}${found.district}同型態近一年實價登錄中位數約 ${found.adjusted_market_unit_price_wan} 萬/坪，考量屋齡 ${found.age_years} 年與未來整理成本，若屋主願意在 ${lowBid}～${highBid} 萬區間談，我可以盡快安排下斡旋。」`,
     };
   },
 

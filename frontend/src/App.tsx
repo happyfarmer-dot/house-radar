@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Loader2, Sparkles, TrendingDown } from 'lucide-react';
+import { Download, Flame, Loader2, Sparkles, TrendingDown } from 'lucide-react';
 import { api, IS_STATIC_MODE } from './api';
 import { staticEngine } from './staticEngine';
 import { BargainFilterBar } from './components/BargainFilterBar';
@@ -267,15 +267,54 @@ export function App() {
                   )}
                 </div>
 
-                {searchResult.summary.max_spread_wan > 0 && (
-                  <div className="text-xs text-slate-500 flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    目前最高預估單戶價差：
-                    <strong className="text-rose-600">
-                      {Math.round(searchResult.summary.max_spread_wan).toLocaleString()} 萬
-                    </strong>
-                  </div>
-                )}
+                <div className="flex items-center gap-3">
+                  {searchResult.summary.max_spread_wan > 0 && (
+                    <div className="text-xs text-slate-500 flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      目前最高預估單戶價差：
+                      <strong className="text-rose-600">
+                        {Math.round(searchResult.summary.max_spread_wan).toLocaleString()} 萬
+                      </strong>
+                    </div>
+                  )}
+                  {searchResult.items.length > 0 && (
+                    <button
+                      onClick={() => {
+                        const headers = ['平台', '縣市', '行政區', '標題', '開價(萬)', '純屋單價(萬/坪)', '修正實登行情(萬/坪)', '低於行情(萬/坪)', '折數(%)', '預估價差(萬)', '投資評分', '格局', '坪數', '屋齡', '原網頁連結'];
+                        const rows = searchResult.items.map((x) => [
+                          x.source_name,
+                          x.city,
+                          x.district,
+                          `"${x.title.replace(/"/g, '""')}"`,
+                          x.total_price_wan,
+                          x.house_unit_price_wan,
+                          x.adjusted_market_unit_price_wan,
+                          x.below_market_wan,
+                          `${x.below_market_pct}%`,
+                          x.potential_spread_wan,
+                          x.investment_score,
+                          `${x.rooms}房${x.living_rooms}廳${x.bathrooms}衛`,
+                          x.total_area_ping,
+                          x.age_years,
+                          x.source_url,
+                        ]);
+                        const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+                        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `house_radar_${new Date().toISOString().slice(0, 10)}.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+                      title="匯出目前篩選結果為 Excel/CSV 看屋清單"
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-600" />
+                      匯出 CSV 看屋表
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

@@ -1,5 +1,6 @@
 import { staticEngine } from './staticEngine';
 import type {
+  AiAnalysisReport,
   Listing,
   ListingDetailResponse,
   ListingFilterParams,
@@ -35,6 +36,11 @@ export const api = {
 
   getListingDetail: (id: number) =>
     IS_STATIC_MODE ? staticEngine.getListingDetail(id) : request<ListingDetailResponse>(`/api/listings/${id}`),
+
+  analyzeListing: (id: number) =>
+    IS_STATIC_MODE
+      ? staticEngine.analyzeListing(id)
+      : request<AiAnalysisReport>(`/api/listings/${id}/ai-analyze`, { method: 'POST' }),
 
   getStats: () => (IS_STATIC_MODE ? staticEngine.getStats() : request<SystemStats>('/api/stats')),
 
