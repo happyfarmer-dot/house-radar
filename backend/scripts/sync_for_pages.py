@@ -17,6 +17,7 @@ from app.database import db_session, init_db
 from app.multi_platform_sync import sync_all_platforms
 from app.real_sync import download_moi_zip, sync_real_moi_data
 from app.routers.listings import serialize_listing
+from app.tfasc_sync import sync_tfasc_foreclosures
 
 
 def main() -> None:
@@ -36,6 +37,10 @@ def main() -> None:
         print("2. Syncing real active for-sale listings (Sinyi + HBHousing)...")
         mp_res = sync_all_platforms(conn, replace_market_listings=True)
         print("   Multi-platform Sync:", mp_res)
+
+        print("3. Syncing real foreclosure/gold-auction listings (TFASC)...")
+        tf_res = sync_tfasc_foreclosures(conn, replace_foreclosures=True)
+        print("   TFASC Foreclosure Sync:", tf_res)
 
         listings = [
             serialize_listing(r, set())
