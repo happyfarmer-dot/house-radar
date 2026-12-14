@@ -42,6 +42,7 @@ def search_listings(params: ListingFilterParams):
         "below_pct_desc": "below_market_pct DESC, below_market_wan DESC",
         "spread_desc": "potential_spread_wan DESC",
         "score_desc": "investment_score DESC, below_market_wan DESC",
+        "price_drop_desc": "price_drop_count DESC, price_changed_at DESC, below_market_wan DESC",
         "price_asc": "total_price_wan ASC",
         "price_desc": "total_price_wan DESC",
         "unit_price_asc": "house_unit_price_wan ASC",
@@ -60,7 +61,6 @@ def search_listings(params: ListingFilterParams):
         fav_rows = conn.execute("SELECT listing_id FROM favorites").fetchall()
         fav_ids = {r["listing_id"] for r in fav_rows}
 
-        # Summary stats for current filtered result
         agg = conn.execute(
             f"""
             SELECT
@@ -73,10 +73,13 @@ def search_listings(params: ListingFilterParams):
             args,
         ).fetchone()
 
+        total_pages = max(1, (total + params.page_size - 1) // params.page_size)
         return {
             "total": total,
             "page": params.page,
             "page_size": params.page_size,
+            "total_pages": total_pages,
+            "has_next": params.page < total_pages,
             "summary": {
                 "bargain_5w_count": agg["bargain_5w_count"] or 0,
                 "bargain_10w_count": agg["bargain_10w_count"] or 0,
@@ -212,3 +215,10 @@ def get_system_stats():
             "active_rules_count": rule_count,
             "unread_notifications_count": unread_count,
         }
+
+
+@router.get("/sync/health")
+def get_sync_health():
+    from ..repository import get_sync_health_summary
+    with db_session() as conn:
+        return {"platforms": get_sync_health_summary(conn)}

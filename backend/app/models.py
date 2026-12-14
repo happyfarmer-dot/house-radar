@@ -37,6 +37,7 @@ class ListingFilterParams(BaseModel):
     min_below_market_pct: Optional[float] = None
     min_investment_score: Optional[int] = None
     exclude_special_risks: Optional[bool] = False
+    price_drop_only: Optional[bool] = False
     confidence_levels: Optional[List[str]] = None  # high, medium, low
     # Foreclosure-specific filters
     auction_rounds: Optional[List[int]] = None  # 1, 2, 3, 4

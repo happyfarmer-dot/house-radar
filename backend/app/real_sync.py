@@ -19,16 +19,32 @@ from .importers import (
 from .valuation import evaluate_listing
 
 MOI_LATEST_ZIP_URL = "https://plvr.land.moi.gov.tw/Download?type=zip&fileName=lvr_landcsv.zip"
+MOI_SEASON_ZIP_URL = "https://plvr.land.moi.gov.tw/DownloadSeason?season={season}&type=zip&fileName=lvr_landcsv.zip"
 
+# All 22 Taiwan counties & cities (official MOI file prefixes)
 CITY_FILES = {
     "a": "台北市",
-    "f": "新北市",
     "b": "台中市",
-    "h": "桃園市",
-    "j": "新竹縣",
-    "o": "新竹市",
+    "c": "基隆市",
     "d": "台南市",
     "e": "高雄市",
+    "f": "新北市",
+    "g": "宜蘭縣",
+    "h": "桃園市",
+    "i": "嘉義市",
+    "j": "新竹縣",
+    "k": "苗栗縣",
+    "m": "南投縣",
+    "n": "彰化縣",
+    "o": "新竹市",
+    "p": "雲林縣",
+    "q": "嘉義縣",
+    "t": "屏東縣",
+    "u": "花蓮縣",
+    "v": "台東縣",
+    "w": "金門縣",
+    "x": "澎湖縣",
+    "z": "連江縣",
 }
 
 RESIDENTIAL_TYPES = ("住宅大樓", "華廈", "公寓", "透天厝", "套房")
@@ -73,13 +89,128 @@ def _detect_risk_flags(note: str) -> List[str]:
     return flags
 
 
-def download_moi_zip(cache_path: Path) -> Path:
+def download_moi_zip(cache_path: Path, season: str = "") -> Path:
     cache_path.parent.mkdir(parents=True, exist_ok=True)
+    url = MOI_SEASON_ZIP_URL.format(season=season) if season else MOI_LATEST_ZIP_URL
     with httpx.Client(timeout=45.0, follow_redirects=True) as client:
-        resp = client.get(MOI_LATEST_ZIP_URL)
+        resp = client.get(url)
         resp.raise_for_status()
         cache_path.write_bytes(resp.content)
     return cache_path
+
+
+def ingest_lvr_zip_cumulative(
+    conn: sqlite3.Connection,
+    zip_path: Path,
+    season_code: str = "latest",
+) -> Dict[str, Any]:
+    """
+    Cumulatively ingest official MOI Real Price Registration ZIP across all 22 Taiwan counties/cities.
+    - Deduplicates by `lvr_serial` (`INSERT OR IGNORE`) so 12~24 months of history accumulate safely.
+    - Never deletes existing LVR records, listings, or price_history.
+    """
+    from .repository import record_sync_run
+
+    started_at = datetime.now().isoformat()
+    zf = zipfile.ZipFile(str(zip_path))
+    names = set(zf.namelist())
+    now_iso = datetime.now().isoformat()
+
+    total_parsed = 0
+    total_inserted = 0
+    cities_covered = set()
+
+    for code, city_name in CITY_FILES.items():
+        fname_a = f"{code}_lvr_land_a.csv"
+        if fname_a not in names:
+            continue
+        text = zf.read(fname_a).decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(io.StringIO(text))
+        for idx, row in enumerate(reader):
+            if idx == 0 and "The villages" in (row.get("鄉鎮市區") or ""):
+                continue
+            btype_raw = (row.get("建物型態") or "").strip()
+            if not any(rt in btype_raw for rt in RESIDENTIAL_TYPES):
+                continue
+            target_raw = (row.get("交易標的") or "").strip()
+            if "房地" not in target_raw and "建物" not in target_raw:
+                continue
+
+            district = (row.get("鄉鎮市區") or "").strip()
+            address = (row.get("土地位置建物門牌") or "").strip()
+            if not district or not address:
+                continue
+
+            try:
+                total_price_wan = round(float(row.get("總價元") or 0) / 10000.0, 1)
+                total_area_ping = round(float(row.get("建物移轉總面積平方公尺") or 0) * SQM_TO_PING, 2)
+                p_area_ping = round(float(row.get("車位移轉總面積平方公尺") or 0) * SQM_TO_PING, 2)
+                p_price_wan = round(float(row.get("車位總價元") or 0) / 10000.0, 1)
+            except ValueError:
+                continue
+
+            if total_price_wan < 100 or total_area_ping < 5:
+                continue
+
+            house_area_ping = round(max(total_area_ping - p_area_ping, 1.0), 2)
+            house_price_wan = max(total_price_wan - p_price_wan, 1.0)
+            unit_price_wan = round(house_price_wan / house_area_ping, 2)
+            if unit_price_wan < 3 or unit_price_wan > 350:
+                continue
+
+            tx_date = parse_roc_date(row.get("交易年月日") or "")
+            note = (row.get("備註") or "").strip()
+            is_special = 1 if any(k in note for k in SPECIAL_TRADE_KEYWORDS) else 0
+            prop_type = map_moi_property_type(btype_raw)
+            floor = parse_floor_number(row.get("移轉層次") or "1")
+            total_floors = max(floor, parse_floor_number(row.get("總樓層數") or "1"))
+            age_raw = (row.get("建築完成年月") or "").strip()
+            age_years = _parse_age_years(age_raw, tx_date) if age_raw else None
+            rooms = int(float(row.get("建物現況格局-房") or 0))
+            baths = int(float(row.get("建物現況格局-衛") or 0))
+            parking_cat = (row.get("車位類別") or "").strip()
+            has_parking = 1 if (p_area_ping > 0 or p_price_wan > 0 or parking_cat) else 0
+            serial = (row.get("編號") or f"{season_code}-{code}-{idx}").strip()
+
+            total_parsed += 1
+            cities_covered.add(city_name)
+
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO lvr_records (
+                    lvr_serial, season_code, city, district, community_name, address, property_type,
+                    transaction_date, total_price_wan, total_area_ping,
+                    parking_price_wan, parking_area_ping, house_area_ping, unit_price_wan,
+                    floor, total_floors, age_years, rooms, bathrooms, has_parking,
+                    lat, lng, note, is_special_trade, created_at
+                ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
+                """,
+                (
+                    serial, season_code, city_name, district, address, prop_type, tx_date,
+                    total_price_wan, total_area_ping, p_price_wan, p_area_ping,
+                    house_area_ping, unit_price_wan, floor, total_floors, age_years,
+                    rooms, baths, has_parking, note, is_special, now_iso,
+                ),
+            )
+            if cur.rowcount > 0:
+                total_inserted += 1
+
+    record_sync_run(
+        conn,
+        source_platform="moi_lvr",
+        sync_mode="incremental",
+        status="success",
+        fetched_count=total_parsed,
+        created_count=total_inserted,
+        started_at=started_at,
+    )
+    return {
+        "season_code": season_code,
+        "cities_covered": len(cities_covered),
+        "parsed_records": total_parsed,
+        "newly_inserted": total_inserted,
+        "deduplicated_skipped": total_parsed - total_inserted,
+    }
 
 
 def sync_real_moi_data(

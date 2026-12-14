@@ -213,6 +213,9 @@ def build_listing_where_clause(params: ListingFilterParams) -> Tuple[str, List[A
     if params.exclude_special_risks:
         clauses.append("risk_flags = '[]'")
 
+    if params.price_drop_only:
+        clauses.append("price_drop_count > 0")
+
     if params.confidence_levels:
         placeholders = ",".join(["?"] * len(params.confidence_levels))
         clauses.append(f"valuation_confidence IN ({placeholders})")
@@ -361,8 +364,14 @@ def scan_watch_rules(conn: sqlite3.Connection, target_listing_id: Optional[int] 
                 "is_read": False,
                 "created_at": now_iso,
             }
+            notif_payload["source_url"] = lst["source_url"] or ""
             created_notifications.append(notif_payload)
             event_bus.publish_sync("notification", notif_payload)
+            try:
+                from .notifier import dispatch_external_notifications
+                dispatch_external_notifications(notif_payload)
+            except Exception:
+                pass
 
     return created_notifications
 

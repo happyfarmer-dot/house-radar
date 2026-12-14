@@ -58,12 +58,13 @@ def compute_decoration_adjustment(decoration: str, market_type: str) -> Tuple[fl
     if market_type == "foreclosure":
         return -2.5, "法拍屋無法預先看屋，預估基本整修準備金 (-2.5萬/坪)"
     mapping = {
+        "未提供": (0.0, "未提供裝潢資訊，不進行裝潢加減價 (0萬/坪)"),
         "尚未裝潢": (-2.0, "尚未裝潢／毛胚或老舊屋況，預扣基本裝修成本 (-2.0萬/坪)"),
         "簡易裝潢": (0.0, "簡易裝潢符合實登平均屋況基準 (0萬/坪)"),
         "中檔裝潢": (1.5, "中檔裝潢具免大幅整理價值 (+1.5萬/坪)"),
         "高檔裝潢": (3.2, "高檔設計裝潢折算殘值加價 (+3.2萬/坪)"),
     }
-    return mapping.get(decoration, (0.0, "標準裝潢基準 (0萬/坪)"))
+    return mapping.get(decoration, (0.0, "未提供裝潢資訊 (0萬/坪)"))
 
 
 def compute_parking_deduction(
